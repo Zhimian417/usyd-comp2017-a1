@@ -14,21 +14,22 @@ struct sound_seg {
 };
 
 // Load a WAV file into buffer
-void wav_load(const char* filename, int16_t* dest){
-    FILE* file = fopen(filename, "rb");
+void wav_load(const char* fname, int16_t* dest){
+    FILE* file = fopen(fname, "rb");
+    if (!file)
+    {
+        return;
+    }
 
-    fseek(file, 0, SEEK_END);
-    long filesize = ftell(file);     // 获取整个文件大小
-    fseek(file, 44, SEEK_SET);       // 跳过 WAV header
+    fseek(file, 44, SEEK_SET); // 跳过 WAV 文件的 header
 
-    size_t data_bytes = filesize - 44;              // 去掉 header 后的数据部分大小
-    size_t num_samples = data_bytes / sizeof(int16_t); // 每个 sample 是 2 字节
-    *dest = num_samples;                     // 返回样本数
+    // 每次读取一个 sample（int16_t），一直读到文件末尾
+    size_t index = 0;
+    while (fread(&dest[index], sizeof(int16_t), 1, file) == 1) {
+        index++;
+    }
 
-    int16_t* buffer = malloc(data_bytes);           // 动态分配内存
-    fread(buffer, sizeof(int16_t), num_samples, file);
     fclose(file);
-    return buffer;
 }
 
 // Create/write a WAV file from buffer
