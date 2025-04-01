@@ -37,7 +37,15 @@ struct sound_seg* tr_init() {
 
 // Destroy a sound_seg object and free all allocated memory
 void tr_destroy(struct sound_seg* obj) {
-    return;
+    if (!obj) // When track is NULL, nothing to free. Return false to tell user.
+    {
+        return false;
+    }
+    free(obj -> samples); // Free the memory of the samples in the heap.
+
+    free(obj); // Free all things associated with the track
+    
+    return true;
 }
 
 // Return the length of the segment
