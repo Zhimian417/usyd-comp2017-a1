@@ -141,7 +141,27 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
 
 // Delete a range of elements from the track
 bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len) {
-    return NULL;
+
+    // If the track is NULL, delete operation fails.
+    if (!track) 
+    {
+        return false;
+    }
+
+    // If the deletion range is over the length of the track, detele operation fails.
+    if (pos + len > track->length)
+    {
+        return false;
+    }
+
+    // Copy the rest number of the samples to the part before deletion.
+    memmove(track->samples + pos,
+            track->samples + pos + len,
+            (track->length - (pos + len)) * sizeof(int16_t));
+
+    track->length = track->length - len;
+    
+    return true;
 }
 
 
