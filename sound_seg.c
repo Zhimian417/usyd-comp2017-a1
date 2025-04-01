@@ -15,12 +15,56 @@ struct sound_seg {
 
 // Load a WAV file into buffer
 void wav_load(const char* filename, int16_t* dest){
-    return;
+    FILE* file = fopen(filename, "rb");
+
+    fseek(file, 0, SEEK_END);
+    long filesize = ftell(file);     // 获取整个文件大小
+    fseek(file, 44, SEEK_SET);       // 跳过 WAV header
+
+    size_t data_bytes = filesize - 44;              // 去掉 header 后的数据部分大小
+    size_t num_samples = data_bytes / sizeof(int16_t); // 每个 sample 是 2 字节
+    *dest = num_samples;                     // 返回样本数
+
+    int16_t* buffer = malloc(data_bytes);           // 动态分配内存
+    fread(buffer, sizeof(int16_t), num_samples, file);
+    fclose(file);
+    return buffer;
 }
 
 // Create/write a WAV file from buffer
 void wav_save(const char* fname, int16_t* src, size_t len){
-    return;
+    FILE* file = fopen(fname, "wb");
+
+    uint8_t header[44] = {0};
+    memcpy(&header[0], "RIFF", 4);
+    uint32_t chunk_size = 36 + len * sizeof(int16_t);
+    memcpy(&header[4], &chunk_size, 4);
+    memcpy(&header[8], "WAVE", 4);
+
+    memcpy(&header[12], "fmt ", 4);
+    uint32_t subchunk1_size = 16;
+    uint16_t audio_format = 1;
+    uint16_t num_channels = 1;
+    uint32_t sample_rate = 8000;
+    uint16_t bits_per_sample = 16;
+    uint16_t block_align = num_channels * bits_per_sample / 8;
+    uint32_t byte_rate = sample_rate * block_align;
+
+    memcpy(&header[16], &subchunk1_size, 4);
+    memcpy(&header[20], &audio_format, 2);
+    memcpy(&header[22], &num_channels, 2);
+    memcpy(&header[24], &sample_rate, 4);
+    memcpy(&header[28], &byte_rate, 4);
+    memcpy(&header[32], &block_align, 2);
+    memcpy(&header[34], &bits_per_sample, 2);
+
+    memcpy(&header[36], "data", 4);
+    uint32_t subchunk2_size = len * sizeof(int16_t);
+    memcpy(&header[40], &subchunk2_size, 4);
+
+    fwrite(header, sizeof(uint8_t), 44, file);
+    fwrite(src, sizeof(int16_t), len, file);
+    fclose(file);
 }
 
 // Initialize a new sound_seg object
