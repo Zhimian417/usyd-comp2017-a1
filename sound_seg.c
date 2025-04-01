@@ -100,12 +100,43 @@ size_t tr_length(struct sound_seg* seg) {
 
 // Read len elements from position pos into dest
 void tr_read(struct sound_seg* track, int16_t* dest, size_t pos, size_t len) {
+    if (!track || !dest)
+    {
+        return;
+    }
+    memcpy(dest,track -> samples + pos,len * sizeof(int16_t));
+    
     return;
 }
 
 // Write len elements from src into position pos
 void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
-    return;
+
+    if (!track || !src) // Make sure that both track and src are not NULL
+    {
+        return;
+    }
+
+  
+    if (pos + len > track -> capacity) // If wrtten content is larger than track's capacity, increase the capacity of the track
+    {
+        int16_t* new_samples = realloc(track->samples,sizeof(int16_t) * (pos + len));
+        
+        if (!new_samples) // Deal with the situation realloc fails when there is no more capacity to allocate to track
+        {
+            return;
+        }
+
+        track -> samples = new_samples; 
+        track -> capacity = pos + len;
+    }
+
+    if (pos + len > track->length) // Update the length of the track
+    {
+        track->length = pos + len;
+    }
+
+    memcpy(track->samples + pos, src,sizeof(int16_t) * len);
 }
 
 // Delete a range of elements from the track
