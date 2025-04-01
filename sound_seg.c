@@ -95,7 +95,7 @@ bool tr_destroy(struct sound_seg* obj) {
 
 // Return the length of the segment
 size_t tr_length(struct sound_seg* seg) {
-    return NULL;
+    return 0;
 }
 
 // Read len elements from position pos into dest
@@ -116,7 +116,7 @@ bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len) {
 
 size_t correlation(const int16_t* ad, const int16_t* piece, size_t len)
 {
-    return NULL;
+    return 0;
 }
 
 // Returns a string containing <start>,<end> ad pairs in target
