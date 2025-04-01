@@ -166,14 +166,11 @@ bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len) {
 }
 
 
-size_t correlation(const int16_t* ad, const int16_t* piece, size_t len)
-{
-    size_t sum = 0;
-    for (size_t i= 0; i < len ; i++)
-    {
-        sum = sum + (int64_t)ad[i] * (int64_t)piece[i];
+int64_t correlation(const int16_t* ad, const int16_t* piece, size_t len) {
+    int64_t sum = 0;
+    for (size_t i = 0; i < len; i++) {
+        sum += (int64_t)ad[i] * (int64_t)piece[i];
     }
-    
     return sum;
 }
 
@@ -183,7 +180,7 @@ char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
     size_t ad_len = ad->length;
 
     // Get the self correlation of ad
-    size_t self_corr = correlation(ad->samples,ad->samples,ad_len);
+    int64_t self_corr = correlation(ad->samples,ad->samples,ad_len);
 
     // Use while loop to calculate and check whether a piece of target is actually a ad
     size_t i = 0;
@@ -199,7 +196,7 @@ char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
         memcpy(piece, target->samples + i, sizeof(int16_t) * ad_len);
 
         // 2. Get cross-correlation
-        size_t cross_corr = correlation(ad->samples,piece,ad_len);
+        int64_t cross_corr = correlation(ad->samples,piece,ad_len);
 
         free(piece);
 
