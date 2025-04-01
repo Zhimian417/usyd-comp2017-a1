@@ -81,7 +81,7 @@ struct sound_seg* tr_init() {
 }
 
 // Destroy a sound_seg object and free all allocated memory
-void tr_destroy(struct sound_seg* obj) {
+bool tr_destroy(struct sound_seg* obj) {
     if (!obj) // When track is NULL, nothing to free. Return false to tell user.
     {
         return false;
