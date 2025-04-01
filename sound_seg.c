@@ -95,7 +95,7 @@ bool tr_destroy(struct sound_seg* obj) {
 
 // Return the length of the segment
 size_t tr_length(struct sound_seg* seg) {
-    return 0;
+    return seg -> length;
 }
 
 // Read len elements from position pos into dest
