@@ -206,7 +206,7 @@ char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
         
         // 3. Check whether or not self_corr is equal to cross_corr
         double similarity = (double)cross_corr / self_corr;
-        if (similarity >= 0.95)
+        if (fabs(similarity) >= 0.95)
         {
             char string_1[32];
             int line_len = snprintf(string_1, sizeof(string_1),"%zu,%zu\n",i,i + ad_len - 1);
