@@ -56,7 +56,30 @@ void tr_read(struct sound_seg* track, int16_t* dest, size_t pos, size_t len) {
 
 // Write len elements from src into position pos
 void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
-    return;
+    if (!track || !src)
+    {
+        return;
+    }
+
+  
+    if (pos + len > track -> capacity)
+    {
+        int16_t* new_samples = realloc(track->samples,sizeof(int16_t) * (pos + len));
+        
+        if (!new_samples)
+        {
+            return;
+        }
+        track -> samples = new_samples;
+        track -> capacity = pos + len;
+    }
+
+    if (pos + len > track->length)
+    {
+        track->length = pos + len;
+    }
+
+    memcpy(track->samples + pos, src,sizeof(int16_t) * len);
 }
 
 // Delete a range of elements from the track
