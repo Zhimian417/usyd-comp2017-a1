@@ -207,7 +207,9 @@ char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
         if (fabs(similarity) >= 0.95)
         {
             char string_1[32];
-            int line_len = snprintf(string_1, sizeof(string_1),"%zu,%zu\n",i,i + ad_len - 1);
+            //int line_len = snprintf(string_1, sizeof(string_1),"%zu,%zu\n",i,i + ad_len - 1);
+            int line_len = snprintf(string_1, sizeof(string_1), "%zu,%zu", i, i + ad_len - 1);
+
 
             if(result_len + line_len + 1 > result_cap)
             {
@@ -217,6 +219,12 @@ char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
 
             strcpy(result + result_len,string_1);
             result_len = result_len + line_len;
+
+            if (i + ad_len <= target->length - ad_len) {
+                result[result_len] = '\n';
+                result_len++;
+                result[result_len] = '\0';
+            }
 
             i = i + ad_len;
         }
