@@ -160,19 +160,75 @@ bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len) {
             (track->length - (pos + len)) * sizeof(int16_t));
 
     track->length = track->length - len;
-    
+
     return true;
 }
 
 
 size_t correlation(const int16_t* ad, const int16_t* piece, size_t len)
 {
-    return 0;
+    size_t sum = 0;
+    for (size_t i= 0; i < len ; i++)
+    {
+        sum = sum + (int64_t)ad[i] * (int64_t)piece[i];
+    }
+    
+    return sum;
 }
 
 // Returns a string containing <start>,<end> ad pairs in target
 char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
-    return NULL;
+    // Get the length of ad
+    size_t ad_len = ad->length;
+
+    // Get the self correlation of ad
+    size_t self_corr = correlation(ad->samples,ad->samples,ad_len);
+
+    // Use while loop to calculate and check whether a piece of target is actually a ad
+    size_t i = 0;
+
+    char* result = malloc(1);  
+    result[0] = '\0';
+    size_t result_len = 0;     
+    size_t result_cap = 1;
+    while(i <= target->length - ad_len)
+    {
+        // 1. Get piece
+        int16_t* piece = malloc(sizeof(int16_t) * ad_len);
+        memcpy(piece, target->samples + i, sizeof(int16_t) * ad_len);
+
+        // 2. Get cross-correlation
+        size_t cross_corr = correlation(ad->samples,piece,ad_len);
+
+        free(piece);
+
+
+        
+        // 3. Check whether or not self_corr is equal to cross_corr
+        double similarity = (double)cross_corr / self_corr;
+        if (similarity >= 0.95)
+        {
+            char string_1[32];
+            int line_len = snprintf(string_1, sizeof(string_1),"%zu,%zu\n",i,i + ad_len - 1);
+
+            if(result_len + line_len + 1 > result_cap)
+            {
+                result = realloc(result,result_len + line_len + 1);
+                result_cap = result_len + line_len + 1;
+            }
+
+            strcpy(result + result_len,string_1);
+            result_len = result_len + line_len;
+
+            i = i + ad_len;
+        }
+        else
+        {
+            i = i + 1;
+        }
+    }
+    
+    return result;
 }
 
 // Insert a portion of src_track into dest_track at position destpos
