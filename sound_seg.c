@@ -8,6 +8,9 @@
 
 struct sound_seg {
     //TODO
+    int16_t* samples; // To store the sample of buffer segment copied by tr_write
+    size_t length; // Store how many samples has been stored by the track. Designed for tr_length
+    size_t capacity; // To determine whether or not the track needs to be reallocaed when calling tr_write
 };
 
 // Load a WAV file into buffer
@@ -22,7 +25,14 @@ void wav_save(const char* fname, int16_t* src, size_t len){
 
 // Initialize a new sound_seg object
 struct sound_seg* tr_init() {
-    return NULL;
+    struct sound_seg* track = calloc(1,sizeof(struct sound_seg)); // Allocatt memory for sound_seg struct and initilize all fields to 0. Return a pointer to the sound_sed struct in the heap.
+
+    if (!track) // Avoid return a null pointer
+    {
+        return NULL;
+    }
+
+    return track; //Return the pointer
 }
 
 // Destroy a sound_seg object and free all allocated memory
