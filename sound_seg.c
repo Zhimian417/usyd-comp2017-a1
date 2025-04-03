@@ -151,6 +151,10 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
     size_t skipped = 0;
     struct node* current = track->head;
 
+    // 用于记录插入位置的上下文
+    struct node* insert_before = NULL;
+    struct node* insert_after = NULL;
+
     while (current) {
         struct node* next = current->next;
 
@@ -160,7 +164,6 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
         size_t write_start = pos;
         size_t write_end = pos + len;
 
-        // 无交集，跳过
         if (seg_end <= write_start || seg_start >= write_end) {
             skipped += current->length;
             current = next;
@@ -170,71 +173,71 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
         size_t overlap_start = write_start > seg_start ? write_start : seg_start;
         size_t overlap_end = write_end < seg_end ? write_end : seg_end;
 
-        // 可能用于拼接的新节点
-        struct node* front = NULL;
-        struct node* tail = NULL;
-
         // 前段
         if (overlap_start > seg_start) {
             size_t front_len = overlap_start - seg_start;
-            front = malloc(sizeof(struct node));
+
+            struct node* front = malloc(sizeof(struct node));
             front->samples = malloc(sizeof(int16_t) * front_len);
             memcpy(front->samples, current->samples + current->start, sizeof(int16_t) * front_len);
+
             front->start = 0;
             front->length = front_len;
             front->parent_node = NULL;
             front->child_count = 0;
             front->parent_track = track;
+
+            // 插入 front 到 current 之前
+            front->prev = current->prev;
+            front->next = NULL;
+            if (current->prev) current->prev->next = front;
+            else track->head = front;
+
+            insert_after = front;  // 新段应该插入在它之后
         }
 
         // 尾段
         if (overlap_end < seg_end) {
             size_t tail_len = seg_end - overlap_end;
-            tail = malloc(sizeof(struct node));
+
+            struct node* tail = malloc(sizeof(struct node));
             tail->samples = malloc(sizeof(int16_t) * tail_len);
             memcpy(tail->samples,
                    current->samples + current->start + (seg_end - tail_len - seg_start),
                    sizeof(int16_t) * tail_len);
+
             tail->start = 0;
             tail->length = tail_len;
             tail->parent_node = NULL;
             tail->child_count = 0;
             tail->parent_track = track;
+
+            // 插入 tail 到 current 之后
+            tail->next = current->next;
+            tail->prev = NULL;
+            if (current->next) current->next->prev = tail;
+            else track->tail = tail;
+
+            insert_before = tail;  // 新段应该插入在它之前
         }
 
-        // 断开 current
+        // 记录插入位置（中间段）
+        if (!insert_after) insert_after = current->prev;
+        if (!insert_before) insert_before = current->next;
+
+        // 从链表中移除 current
         if (current->prev && current->prev->next == current)
             current->prev->next = current->next;
         if (current->next && current->next->prev == current)
             current->next->prev = current->prev;
-        if (track->head == current)
-            track->head = current->next;
-        if (track->tail == current)
-            track->tail = current->prev;
+        if (track->head == current) track->head = current->next;
+        if (track->tail == current) track->tail = current->prev;
 
         if (current->parent_node == NULL && current->child_count == 0)
             free(current->samples);
+
         skipped += current->length;
         free(current);
-
-        // 插入 front
-        if (front) {
-            front->prev = NULL;
-            front->next = track->head;
-            if (track->head) track->head->prev = front;
-            else track->tail = front;
-            track->head = front;
-        }
-
-        // 插入 tail
-        if (tail) {
-            tail->prev = track->tail;
-            tail->next = NULL;
-            if (track->tail) track->tail->next = tail;
-            else track->head = tail;
-            track->tail = tail;
-        }
-
         current = next;
     }
 
@@ -242,38 +245,22 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
     struct node* new_seg = malloc(sizeof(struct node));
     new_seg->samples = malloc(sizeof(int16_t) * len);
     memcpy(new_seg->samples, src, sizeof(int16_t) * len);
+
     new_seg->start = 0;
     new_seg->length = len;
     new_seg->parent_node = NULL;
     new_seg->child_count = 0;
     new_seg->parent_track = track;
-    new_seg->next = NULL;
-    new_seg->prev = NULL;
+    new_seg->prev = insert_after;
+    new_seg->next = insert_before;
 
-    // 找插入位置
-    struct node* iter = track->head;
-    skipped = 0;
-    while (iter && skipped + iter->length <= pos) {
-        skipped += iter->length;
-        iter = iter->next;
-    }
+    if (insert_after) insert_after->next = new_seg;
+    else track->head = new_seg;
 
-    if (iter == NULL) {
-        if (track->tail) {
-            track->tail->next = new_seg;
-            new_seg->prev = track->tail;
-            track->tail = new_seg;
-        } else {
-            track->head = track->tail = new_seg;
-        }
-    } else {
-        new_seg->next = iter;
-        new_seg->prev = iter->prev;
-        if (iter->prev) iter->prev->next = new_seg;
-        else track->head = new_seg;
-        iter->prev = new_seg;
-    }
+    if (insert_before) insert_before->prev = new_seg;
+    else track->tail = new_seg;
 
+    // 更新总长度
     size_t new_end = pos + len;
     if (new_end > original_len)
         track->length = new_end;
