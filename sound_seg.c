@@ -151,12 +151,12 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
     size_t skipped = 0;
     struct node* current = track->head;
 
-    // 用于记录插入位置的上下文
     struct node* insert_before = NULL;
     struct node* insert_after = NULL;
 
     while (current) {
         struct node* next = current->next;
+        struct node* prev = current->prev;
 
         size_t seg_start = skipped;
         size_t seg_end = skipped + current->length;
@@ -173,10 +173,9 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
         size_t overlap_start = write_start > seg_start ? write_start : seg_start;
         size_t overlap_end = write_end < seg_end ? write_end : seg_end;
 
-        // 前段
+        // 前段：保留未被覆盖的前部分
         if (overlap_start > seg_start) {
             size_t front_len = overlap_start - seg_start;
-
             struct node* front = malloc(sizeof(struct node));
             front->samples = malloc(sizeof(int16_t) * front_len);
             memcpy(front->samples, current->samples + current->start, sizeof(int16_t) * front_len);
@@ -186,20 +185,19 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
             front->parent_node = NULL;
             front->child_count = 0;
             front->parent_track = track;
-
-            // 插入 front 到 current 之前
-            front->prev = current->prev;
+            front->prev = prev;
             front->next = NULL;
-            if (current->prev) current->prev->next = front;
+
+            if (prev) prev->next = front;
             else track->head = front;
 
-            insert_after = front;  // 新段应该插入在它之后
+            insert_after = front;
+            prev = front;
         }
 
-        // 尾段
+        // 后段：保留未被覆盖的尾部分
         if (overlap_end < seg_end) {
             size_t tail_len = seg_end - overlap_end;
-
             struct node* tail = malloc(sizeof(struct node));
             tail->samples = malloc(sizeof(int16_t) * tail_len);
             memcpy(tail->samples,
@@ -211,33 +209,29 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
             tail->parent_node = NULL;
             tail->child_count = 0;
             tail->parent_track = track;
-
-            // 插入 tail 到 current 之后
-            tail->next = current->next;
+            tail->next = next;
             tail->prev = NULL;
-            if (current->next) current->next->prev = tail;
+
+            if (next) next->prev = tail;
             else track->tail = tail;
 
-            insert_before = tail;  // 新段应该插入在它之前
+            insert_before = tail;
+            next = tail;
         }
 
-        // 记录插入位置（中间段）
-        if (!insert_after) insert_after = current->prev;
-        if (!insert_before) insert_before = current->next;
+        if (!insert_after) insert_after = prev;
+        if (!insert_before) insert_before = next;
 
         // 从链表中移除 current
-        if (current->prev && current->prev->next == current)
-            current->prev->next = current->next;
-        if (current->next && current->next->prev == current)
-            current->next->prev = current->prev;
-        if (track->head == current) track->head = current->next;
-        if (track->tail == current) track->tail = current->prev;
+        if (prev && prev->next == current) prev->next = next;
+        if (next && next->prev == current) next->prev = prev;
+        if (track->head == current) track->head = next;
+        if (track->tail == current) track->tail = prev;
 
         if (current->parent_node == NULL && current->child_count == 0)
             free(current->samples);
-
-        skipped += current->length;
         free(current);
+
         current = next;
     }
 
@@ -260,7 +254,6 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
     if (insert_before) insert_before->prev = new_seg;
     else track->tail = new_seg;
 
-    // 更新总长度
     size_t new_end = pos + len;
     if (new_end > original_len)
         track->length = new_end;
