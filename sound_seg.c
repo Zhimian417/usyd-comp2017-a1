@@ -199,6 +199,9 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
         current = next;
     }
 
+
+
+
     // 插入新的段（追加到 pos 位置）
 
     struct node* new_seg = malloc(sizeof(struct node));
@@ -245,6 +248,16 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
 
     // 更新轨道总长度
     track->length += len;
+}
+
+// Delete a range of elements from the track
+bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len) {
+    return true;
+}
+
+// Returns a string containing <start>,<end> ad pairs in target
+char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
+    return NULL;
 }
 
 
@@ -503,3 +516,5 @@ void tr_insert(struct sound_seg* src_track,
             size_t destpos, size_t srcpos, size_t len) {
     return;
 }
+
+
