@@ -32,7 +32,6 @@ struct sound_seg
     size_t length; // Record the length of the track, for tr_length()
 };
 
-
 struct sound_seg* tr_init()
 {
     struct sound_seg* track = calloc(1,sizeof(struct sound_seg));
@@ -158,13 +157,10 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
     if (!track || !src || len == 0) return;
 
     size_t track_len = tr_length(track);
-
-    // 不允许 pos 超出轨道范围（你也可以选择自动扩容，但我们这里不做）
     if (pos > track_len) return;
 
-    // 删除 pos ~ pos+len 范围内的所有被覆盖段
-    struct node* current = track->head;
     size_t skipped = 0;
+    struct node* current = track->head;
 
     while (current) {
         struct node* next = current->next;
@@ -172,38 +168,85 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
         size_t seg_start = skipped;
         size_t seg_end = skipped + current->length;
 
-        // 判断是否与写入区域 [pos, pos+len) 有交集
-        if (!(seg_end <= pos || seg_start >= pos + len)) {
-            // 有交集 → 删除当前段
+        size_t write_start = pos;
+        size_t write_end = pos + len;
 
-            // 如果它是原始段并且没有子引用，就 free 它的数据
-            if (current->parent_node == NULL && current->child_count == 0) {
-                free(current->samples);
-            }
-
-            // 从链表中摘除 current
-            if (current->prev) current->prev->next = current->next;
-            else track->head = current->next;
-
-            if (current->next) current->next->prev = current->prev;
-            else track->tail = current->prev;
-
-            // 更新总长度
-            track->length -= current->length;
-
-            free(current);
-        } else {
+        // 当前段与写入范围没有交集，跳过
+        if (seg_end <= write_start || seg_start >= write_end) {
             skipped += current->length;
+            current = next;
+            continue;
         }
 
+        // 需要处理部分或全部重叠情况
+        size_t overlap_start = write_start > seg_start ? write_start : seg_start;
+        size_t overlap_end = write_end < seg_end ? write_end : seg_end;
+
+        // 如果段前面有未覆盖的部分 → 创建前段
+        if (overlap_start > seg_start) {
+            size_t front_len = overlap_start - seg_start;
+
+            struct node* front = malloc(sizeof(struct node));
+            front->samples = malloc(sizeof(int16_t) * front_len);
+            memcpy(front->samples, current->samples + current->start, sizeof(int16_t) * front_len);
+
+            front->start = 0;
+            front->length = front_len;
+            front->parent_node = NULL;
+            front->child_count = 0;
+            front->parent_track = track;
+
+            front->prev = current->prev;
+            front->next = NULL;
+
+            if (current->prev) current->prev->next = front;
+            else track->head = front;
+        }
+
+        // 如果段后面有未覆盖的部分 → 创建尾段
+        if (overlap_end < seg_end) {
+            size_t tail_len = seg_end - overlap_end;
+
+            struct node* tail = malloc(sizeof(struct node));
+            tail->samples = malloc(sizeof(int16_t) * tail_len);
+            memcpy(tail->samples, current->samples + current->start + (seg_end - tail_len - seg_start), sizeof(int16_t) * tail_len);
+
+            tail->start = 0;
+            tail->length = tail_len;
+            tail->parent_node = NULL;
+            tail->child_count = 0;
+            tail->parent_track = track;
+
+            tail->next = current->next;
+            tail->prev = NULL;
+
+            if (current->next) current->next->prev = tail;
+            else track->tail = tail;
+        }
+
+        // 从链表中断开 current
+        if (current->prev && current->prev->next == current)
+            current->prev->next = current->next;
+        if (current->next && current->next->prev == current)
+            current->next->prev = current->prev;
+        if (track->head == current)
+            track->head = current->next;
+        if (track->tail == current)
+            track->tail = current->prev;
+
+        // 更新总长度
+        track->length -= current->length;
+
+        // 如果可以释放当前段的样本数据
+        if (current->parent_node == NULL && current->child_count == 0) {
+            free(current->samples);
+        }
+
+        free(current);
         current = next;
     }
 
-
-
-
-    // 插入新的段（追加到 pos 位置）
-
+    // 插入新段
     struct node* new_seg = malloc(sizeof(struct node));
     new_seg->samples = malloc(sizeof(int16_t) * len);
     memcpy(new_seg->samples, src, sizeof(int16_t) * len);
@@ -216,7 +259,7 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
     new_seg->next = NULL;
     new_seg->prev = NULL;
 
-    // 找到插入位置（基于 pos）
+    // 找插入位置
     struct node* iter = track->head;
     skipped = 0;
 
@@ -226,28 +269,24 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
     }
 
     if (iter == NULL) {
-        // 插入到末尾
+        // 插入末尾
         if (track->tail) {
             track->tail->next = new_seg;
             new_seg->prev = track->tail;
             track->tail = new_seg;
         } else {
-            // 空链表
             track->head = track->tail = new_seg;
         }
     } else {
-        // 插入到 iter 前面
+        // 插入 iter 之前
         new_seg->next = iter;
         new_seg->prev = iter->prev;
-
         if (iter->prev) iter->prev->next = new_seg;
         else track->head = new_seg;
-
         iter->prev = new_seg;
     }
 
-    // 更新轨道总长度
-    track->length += len;
+    track->length = track_len > (pos + len) ? track_len : (pos + len);
 }
 
 // Delete a range of elements from the track
