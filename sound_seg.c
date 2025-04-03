@@ -7,12 +7,265 @@
 #include <math.h> 
 
 
+
+// We must create a data structure called node. It is a segment of track for implementing tr_insert()
+struct node {
+    int16_t* samples; // A piece of sample stored in the heap, with allocated memory
+    size_t start; // The start index of the segment in parent segment
+    size_t length; // The length of the segment
+
+    struct sound_seg* parent_track; // Point to the parent track, which makes us maintain parent-child relationship.
+    struct node* parent_node; // Change simoutaneously when calling tr_write()
+    int child_count; // Record how many child are referencing the piece of segment
+
+    struct node* next; // Point to the last segment in a track
+    struct node* prev; // Point to the next segment in a track
+
+};
+
+// It is essentially a double linked list to link node together
+struct sound_seg 
+{
+    struct node* head; // Point to the first node of the track
+    struct node* tail; // Point to the last node of the track
+
+    size_t length; // Record the length of the track, for tr_length()
+};
+
+
+struct sound_seg* tr_init()
+{
+    struct sound_seg* track = calloc(1,sizeof(struct sound_seg));
+
+    if(!track)
+    {
+        return NULL;
+    }
+
+    track -> head = NULL;
+    track -> tail = NULL;
+    track -> length = 0;
+
+    return track;
+}
+
+bool tr_destroy(struct sound_seg* obj)
+{
+    if (!obj)
+    {
+        return false;
+    }
+
+    struct node* current = obj->head;
+    while (current)
+    {
+        struct node* next = current -> next;
+
+        bool have_child = (current -> parent_node == NULL);
+
+        if (have_child && current->child_count == 0)
+        {
+            free(current -> samples);
+        }
+
+        free(current); 
+
+        current = next;
+
+    }
+
+    free(obj);
+    return true;
+
+}
+
+size_t tr_length(struct sound_seg* track)
+{
+    if(!track)
+    {
+        return 0;
+    }
+
+    size_t total = 0;
+    struct node* current = track->head;
+    while(current)
+    {
+        total = total + current->length;
+        current = current->next;
+    }
+
+    return total;
+
+}
+
+void tr_read(struct sound_seg* track, int16_t* dest, size_t pos, size_t len)
+{
+    if (!track || !dest)
+    {
+        return;
+    }
+
+    size_t copied = 0;
+    size_t skipped = 0;
+    struct node* current = track -> head;
+
+    while (current && copied < len)
+    {
+        if(skipped + current -> length <= pos)
+        {
+            //这一段还没有到pos，继续跳过
+            skipped = skipped + current -> length;
+            current = current -> next;
+            continue;
+        }
+        
+
+        //到达目的段
+        size_t local_pos;
+        if (pos > skipped) {
+            // 当前目标位置还没到达，说明我们要从当前段的中间读
+            local_pos = pos - skipped;
+        } else {
+            // 已经跳到了目标位置或之后，从当前段的开头开始读
+            local_pos = 0;
+        }
+
+        // 当前段中，从 local_pos 到末尾还剩多少个样本可以读？
+        size_t samples_remaining_in_segment = current->length - local_pos;
+
+        // 我们还需要读多少个样本？
+        size_t samples_needed = len - copied;
+
+        // 实际这次最多能读多少？取两者中较小值
+        size_t to_copy;
+        if (samples_needed < samples_remaining_in_segment) {
+            to_copy = samples_needed;
+        } else {
+            to_copy = samples_remaining_in_segment;
+        }
+
+        memcpy(dest + copied,
+            current->samples + current->start + local_pos,
+            sizeof(int16_t) * to_copy);
+
+        copied += to_copy;
+        skipped += current->length;
+        current = current->next;
+    }
+}
+
+void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
+    if (!track || !src || len == 0) return;
+
+    size_t track_len = tr_length(track);
+
+    // 不允许 pos 超出轨道范围（你也可以选择自动扩容，但我们这里不做）
+    if (pos > track_len) return;
+
+    // 删除 pos ~ pos+len 范围内的所有被覆盖段
+    struct node* current = track->head;
+    size_t skipped = 0;
+
+    while (current) {
+        struct node* next = current->next;
+
+        size_t seg_start = skipped;
+        size_t seg_end = skipped + current->length;
+
+        // 判断是否与写入区域 [pos, pos+len) 有交集
+        if (!(seg_end <= pos || seg_start >= pos + len)) {
+            // 有交集 → 删除当前段
+
+            // 如果它是原始段并且没有子引用，就 free 它的数据
+            if (current->parent_node == NULL && current->child_count == 0) {
+                free(current->samples);
+            }
+
+            // 从链表中摘除 current
+            if (current->prev) current->prev->next = current->next;
+            else track->head = current->next;
+
+            if (current->next) current->next->prev = current->prev;
+            else track->tail = current->prev;
+
+            // 更新总长度
+            track->length -= current->length;
+
+            free(current);
+        } else {
+            skipped += current->length;
+        }
+
+        current = next;
+    }
+
+    // 插入新的段（追加到 pos 位置）
+
+    struct node* new_seg = malloc(sizeof(struct node));
+    new_seg->samples = malloc(sizeof(int16_t) * len);
+    memcpy(new_seg->samples, src, sizeof(int16_t) * len);
+
+    new_seg->start = 0;
+    new_seg->length = len;
+    new_seg->parent_node = NULL;
+    new_seg->child_count = 0;
+    new_seg->parent_track = track;
+    new_seg->next = NULL;
+    new_seg->prev = NULL;
+
+    // 找到插入位置（基于 pos）
+    struct node* iter = track->head;
+    skipped = 0;
+
+    while (iter && skipped + iter->length <= pos) {
+        skipped += iter->length;
+        iter = iter->next;
+    }
+
+    if (iter == NULL) {
+        // 插入到末尾
+        if (track->tail) {
+            track->tail->next = new_seg;
+            new_seg->prev = track->tail;
+            track->tail = new_seg;
+        } else {
+            // 空链表
+            track->head = track->tail = new_seg;
+        }
+    } else {
+        // 插入到 iter 前面
+        new_seg->next = iter;
+        new_seg->prev = iter->prev;
+
+        if (iter->prev) iter->prev->next = new_seg;
+        else track->head = new_seg;
+
+        iter->prev = new_seg;
+    }
+
+    // 更新轨道总长度
+    track->length += len;
+}
+
+
+
+
+
+
+
+
+
+
+/*
 struct sound_seg {
     //TODO
     int16_t* samples; // To store the sample of buffer segment copied by tr_write
     size_t length; // Store how many samples has been stored by the track. Designed for tr_length
     size_t capacity; // To determine whether or not the track needs to be reallocaed when calling tr_write
 };
+*/
+
+
 
 // Load a WAV file into buffer
 void wav_load(const char* fname, int16_t* dest){
@@ -69,6 +322,8 @@ void wav_save(const char* fname, int16_t* src, size_t len){
     fclose(file);
 }
 
+
+/*
 // Initialize a new sound_seg object
 struct sound_seg* tr_init() {
     struct sound_seg* track = calloc(1,sizeof(struct sound_seg)); // Allocatt memory for sound_seg struct and initilize all fields to 0. Return a pointer to the sound_sed struct in the heap.
@@ -80,6 +335,7 @@ struct sound_seg* tr_init() {
 
     return track; //Return the pointer
 }
+
 
 // Destroy a sound_seg object and free all allocated memory
 bool tr_destroy(struct sound_seg* obj) {
@@ -94,11 +350,17 @@ bool tr_destroy(struct sound_seg* obj) {
     return true;
 }
 
+*/
+
+/*
 // Return the length of the segment
 size_t tr_length(struct sound_seg* seg) {
     return seg -> length;
 }
+*/
 
+
+/*
 // Read len elements from position pos into dest
 void tr_read(struct sound_seg* track, int16_t* dest, size_t pos, size_t len) {
     if (!track || !dest)
@@ -109,7 +371,10 @@ void tr_read(struct sound_seg* track, int16_t* dest, size_t pos, size_t len) {
     
     return;
 }
+*/
 
+
+/*
 // Write len elements from src into position pos
 void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
 
@@ -139,7 +404,9 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
 
     memcpy(track->samples + pos, src,sizeof(int16_t) * len);
 }
+*/
 
+/*
 // Delete a range of elements from the track
 bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len) {
 
@@ -226,6 +493,8 @@ char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
 
     return result;
 }
+
+*/
 
 
 // Insert a portion of src_track into dest_track at position destpos
