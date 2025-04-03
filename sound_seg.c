@@ -48,34 +48,23 @@ struct sound_seg* tr_init()
     return track;
 }
 
-bool tr_destroy(struct sound_seg* obj)
-{
-    if (!obj)
-    {
-        return false;
-    }
+bool tr_destroy(struct sound_seg* obj) {
+    if (!obj) return false;
 
     struct node* current = obj->head;
-    while (current)
-    {
-        struct node* next = current -> next;
+    while (current) {
+        struct node* next = current->next;
 
-        bool have_child = (current -> parent_node == NULL);
-
-        if (have_child && current->child_count == 0)
-        {
-            free(current -> samples);
+        if (current->parent_node == NULL && current->child_count == 0) {
+            free(current->samples);
         }
 
-        free(current); 
-
+        free(current);
         current = next;
-
     }
 
     free(obj);
     return true;
-
 }
 
 size_t tr_length(struct sound_seg* track)
@@ -171,7 +160,7 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
         size_t write_start = pos;
         size_t write_end = pos + len;
 
-        // 没有交集
+        // 无交集，跳过
         if (seg_end <= write_start || seg_start >= write_end) {
             skipped += current->length;
             current = next;
@@ -181,51 +170,39 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
         size_t overlap_start = write_start > seg_start ? write_start : seg_start;
         size_t overlap_end = write_end < seg_end ? write_end : seg_end;
 
-        // 前段保留
+        // 可能用于拼接的新节点
+        struct node* front = NULL;
+        struct node* tail = NULL;
+
+        // 前段
         if (overlap_start > seg_start) {
             size_t front_len = overlap_start - seg_start;
-            struct node* front = malloc(sizeof(struct node));
+            front = malloc(sizeof(struct node));
             front->samples = malloc(sizeof(int16_t) * front_len);
             memcpy(front->samples, current->samples + current->start, sizeof(int16_t) * front_len);
-
             front->start = 0;
             front->length = front_len;
             front->parent_node = NULL;
             front->child_count = 0;
             front->parent_track = track;
-            front->prev = current->prev;
-            front->next = NULL;
-
-            if (current->prev) current->prev->next = front;
-            else track->head = front;
-            front->next = NULL;
         }
 
-        // 后段保留
+        // 尾段
         if (overlap_end < seg_end) {
             size_t tail_len = seg_end - overlap_end;
-            struct node* tail = malloc(sizeof(struct node));
+            tail = malloc(sizeof(struct node));
             tail->samples = malloc(sizeof(int16_t) * tail_len);
             memcpy(tail->samples,
                    current->samples + current->start + (seg_end - tail_len - seg_start),
                    sizeof(int16_t) * tail_len);
-
             tail->start = 0;
             tail->length = tail_len;
             tail->parent_node = NULL;
             tail->child_count = 0;
             tail->parent_track = track;
-            tail->prev = current->prev;
-            tail->next = current->next;
-
-            if (current->next) current->next->prev = tail;
-            else track->tail = tail;
-
-            if (current->prev) current->prev->next = tail;
-            else track->head = tail;
         }
 
-        // 从链表断开 current
+        // 断开 current
         if (current->prev && current->prev->next == current)
             current->prev->next = current->next;
         if (current->next && current->next->prev == current)
@@ -235,12 +212,29 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
         if (track->tail == current)
             track->tail = current->prev;
 
-        // 释放 samples 和 current
-        if (current->parent_node == NULL && current->child_count == 0) {
+        if (current->parent_node == NULL && current->child_count == 0)
             free(current->samples);
-        }
-        skipped += current->length;  // ✅ 修复关键 bug：更新 skipped！
+        skipped += current->length;
         free(current);
+
+        // 插入 front
+        if (front) {
+            front->prev = NULL;
+            front->next = track->head;
+            if (track->head) track->head->prev = front;
+            else track->tail = front;
+            track->head = front;
+        }
+
+        // 插入 tail
+        if (tail) {
+            tail->prev = track->tail;
+            tail->next = NULL;
+            if (track->tail) track->tail->next = tail;
+            else track->head = tail;
+            track->tail = tail;
+        }
+
         current = next;
     }
 
@@ -248,7 +242,6 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
     struct node* new_seg = malloc(sizeof(struct node));
     new_seg->samples = malloc(sizeof(int16_t) * len);
     memcpy(new_seg->samples, src, sizeof(int16_t) * len);
-
     new_seg->start = 0;
     new_seg->length = len;
     new_seg->parent_node = NULL;
@@ -260,14 +253,12 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
     // 找插入位置
     struct node* iter = track->head;
     skipped = 0;
-
     while (iter && skipped + iter->length <= pos) {
         skipped += iter->length;
         iter = iter->next;
     }
 
     if (iter == NULL) {
-        // 插入末尾
         if (track->tail) {
             track->tail->next = new_seg;
             new_seg->prev = track->tail;
@@ -276,7 +267,6 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
             track->head = track->tail = new_seg;
         }
     } else {
-        // 插入 iter 前
         new_seg->next = iter;
         new_seg->prev = iter->prev;
         if (iter->prev) iter->prev->next = new_seg;
@@ -284,13 +274,13 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
         iter->prev = new_seg;
     }
 
-    // 更新总长度（注意：不是 +=）
     size_t new_end = pos + len;
     if (new_end > original_len)
         track->length = new_end;
     else
         track->length = original_len;
 }
+
 
 // Delete a range of elements from the track
 bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len) {
