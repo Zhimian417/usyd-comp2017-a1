@@ -219,31 +219,74 @@ bool tr_delete_range(struct sound_seg *track, size_t start_pos, size_t length) {
 char* tr_identify(struct sound_seg* target, struct sound_seg* ad) {
     size_t target_len = tr_length(target);
     size_t ad_len = tr_length(ad);
-    if (target_len == 0 || ad_len == 0 || ad_len > target_len) return strdup("");
 
+    if (target_len == 0 || ad_len == 0 || ad_len > target_len) {
+        return strdup("");  // 空字符串，表示没有匹配
+    }
+
+    // Step 1: 读取样本到缓冲区
     int16_t* target_buf = malloc(sizeof(int16_t) * target_len);
     int16_t* ad_buf = malloc(sizeof(int16_t) * ad_len);
+    if (!target_buf || !ad_buf) {
+        free(target_buf);
+        free(ad_buf);
+        return strdup("");
+    }
+
     tr_read(target, target_buf, 0, target_len);
     tr_read(ad, ad_buf, 0, ad_len);
 
-    // 预估字符串最多长度：每个匹配占20字节，最多target_len个
-    char* result = malloc(20 * (target_len / ad_len + 1));
-    result[0] = '\0';  // 初始化为空字符串
-    size_t count = 0;
+    // Step 2: 计算 ad 的自相关参考值
+    double ref = 0.0;
+    for (size_t i = 0; i < ad_len; ++i) {
+        ref += (double)ad_buf[i] * (double)ad_buf[i];
+    }
 
+    if (ref == 0.0) {
+        free(target_buf);
+        free(ad_buf);
+        return strdup("");
+    }
+
+    // Step 3: 为结果字符串分配内存
+    size_t max_matches = target_len / ad_len + 2;
+    char* result = malloc(32 * max_matches);
+    if (!result) {
+        free(target_buf);
+        free(ad_buf);
+        return strdup("");
+    }
+    result[0] = '\0';  // 初始化为空字符串
+
+    // Step 4: 滑动窗口进行 cross-correlation
     for (size_t i = 0; i <= target_len - ad_len; ++i) {
-        if (memcmp(&target_buf[i], ad_buf, sizeof(int16_t) * ad_len) == 0) {
-            char match[32];
-            snprintf(match, sizeof(match), "%s%zu,%zu", (count > 0 ? ";" : ""), i, i + ad_len);
-            strcat(result, match);
-            count++;
+        double corr = 0.0;
+        for (size_t j = 0; j < ad_len; ++j) {
+            corr += (double)target_buf[i + j] * (double)ad_buf[j];
+        }
+
+        double similarity = corr / ref;
+
+        if (similarity >= 0.95) {
+            char line[32];
+            snprintf(line, sizeof(line), "%zu,%zu\n", i, i + ad_len - 1);
+            strcat(result, line);
+            i += ad_len - 1;  // 避免重叠匹配
         }
     }
 
     free(target_buf);
     free(ad_buf);
+
+    // Step 5: 去掉最后一个多余的换行符（如果存在）
+    size_t len = strlen(result);
+    if (len > 0 && result[len - 1] == '\n') {
+        result[len - 1] = '\0';
+    }
+
     return result;
 }
+
 
 
 
