@@ -144,77 +144,57 @@ void tr_read(struct sound_seg* track, int16_t* dest, size_t pos, size_t len)
     }
 }
 
-void tr_write(struct sound_seg* seg, const int16_t* samples, size_t start, size_t len) {
-    if (!seg || !samples || len == 0) return;
-
-    size_t write_end = start + len;  // ✅ 保存原始写入结束位置，避免后续 start 被修改影响 length
-
-    // ✅ 情况 1：空轨道写入（初始化新段）
-    if (seg->head == NULL && seg->tail == NULL && start == 0) {
-        struct node* new_node = malloc(sizeof(struct node));
-        new_node->samples = malloc(sizeof(int16_t) * len);
-        memcpy(new_node->samples, samples, sizeof(int16_t) * len);
-        new_node->length = len;
-        new_node->start = 0;
-        new_node->parent_node = NULL;
-        new_node->child_count = 0;
-        new_node->parent_track = seg;
-        new_node->prev = NULL;
-        new_node->next = NULL;
-
-        seg->head = new_node;
-        seg->tail = new_node;
-        seg->length = len;
-        return;
-    }
-
-    // ✅ 情况 2：已有轨道，检查写入起点是否在范围外
-    if (start > seg->length) return;
+void tr_write(struct sound_seg* track, int16_t buf[], size_t pos, size_t len) {
+    if (track == NULL || len == 0) return;
 
     size_t skipped = 0;
-    struct node* current = seg->head;
-    size_t written = 0;
+    struct node* current = track->head;
 
-    while (current && written < len) {
-        size_t seg_len = current->length;
-        size_t seg_start = skipped;
-        size_t seg_end = seg_start + seg_len;
-
-        if (start < seg_end && write_end > seg_start) {
-            // ✅ 找到交叉部分
-            size_t start_in_seg = (start > seg_start) ? (start - seg_start) : 0;
-            size_t available = seg_len - start_in_seg;
-            size_t needed = len - written;
-            size_t copy_len = (available < needed) ? available : needed;
-
-            // ✅ 如果当前是 child，解除引用（复制 parent 数据）
-            if (current->parent_node != NULL) {
-                int16_t* new_samples = malloc(sizeof(int16_t) * current->length);
-                memcpy(new_samples,
-                       current->parent_node->samples + current->start,
-                       sizeof(int16_t) * current->length);
-                current->samples = new_samples;
-                current->start = 0;
-                current->parent_node->child_count--;
-                current->parent_node = NULL;
-            }
-
-            // ✅ 写入样本数据
-            memcpy(current->samples + current->start + start_in_seg,
-                   samples + written,
-                   sizeof(int16_t) * copy_len);
-
-            written += copy_len;
-            start += copy_len;  // 注意：这只是用来推进遍历，与 write_end 无关
-        }
-
-        skipped += seg_len;
+    // Step 1: 找到写入起点
+    while (current && skipped + current->length <= pos) {
+        skipped += current->length;
         current = current->next;
     }
 
-    // ✅ 最后统一判断：是否跨越原长度
-    if (write_end > seg->length) {
-        seg->length = write_end;
+    size_t offset = pos - skipped;
+    size_t written = 0;
+
+    // Step 2: 写入已有 segment 中能覆盖的部分
+    while (current && written < len) {
+        size_t space = current->length - offset;
+        size_t to_write = (len - written < space) ? (len - written) : space;
+
+        memcpy(current->samples + current->start + offset, buf + written, to_write * sizeof(int16_t));
+        written += to_write;
+        current = current->next;
+        offset = 0;
+    }
+
+    // Step 3: 超出当前 track 的部分 → 创建新 node 附加在末尾
+    if (written < len) {
+        // 找到 tail
+        struct node* tail = track->tail;
+
+        struct node* newnode = malloc(sizeof(struct node));
+        newnode->length = len - written;
+        newnode->samples = malloc(sizeof(int16_t) * newnode->length);
+        memcpy(newnode->samples, buf + written, sizeof(int16_t) * newnode->length);
+        newnode->start = 0;
+        newnode->parent_node = NULL;
+        newnode->child_count = 0;
+        newnode->parent_track = track;
+        newnode->next = NULL;
+
+        if (tail) {
+            tail->next = newnode;
+            newnode->prev = tail;
+            track->tail = newnode;
+        } else {
+            // 空 track
+            track->head = newnode;
+            track->tail = newnode;
+            newnode->prev = NULL;
+        }
     }
 }
 
