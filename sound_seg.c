@@ -442,7 +442,7 @@ if (srcpos < seg_end && srcpos + len > seg_start) {
  size_t needed = len - inserted;
  size_t copy_len = (available < needed) ? available : needed;
 
- // ❗只禁止嵌套引用（child 的 child）
+ // ❗禁止嵌套引用（child 的 child）
  if (current->parent_node != NULL) return;
 
  // 创建 child node
@@ -489,9 +489,6 @@ current = current->next;
 if (current && skipped < destpos) {
 size_t local_pos = destpos - skipped;
 
-// ⚠️ 提前保存是否可以释放
-bool should_free = (current->parent_node == NULL && current->child_count == 0);
-
 struct node* left = malloc(sizeof(struct node));
 left->length = local_pos;
 left->samples = malloc(sizeof(int16_t) * left->length);
@@ -527,14 +524,15 @@ right->next = current->next;
 if (right->next) right->next->prev = right;
 else dest_track->tail = right;
 
-// ⚠️ 现在才释放 current（顺序不能颠倒）
-if (should_free) {
+// ✅ 安全释放 current（先 free 指针，再判断能否 free 样本）
+bool safe_to_free = (current->parent_node == NULL && current->child_count == 0);
+free(current);
+if (safe_to_free) {
  free(current->samples);
 }
-free(current);
 
 } else {
-// 插入在某个段之前或尾部
+// 插入在段之间或尾部
 struct node* prev = current ? current->prev : dest_track->tail;
 
 if (prev) prev->next = insert_head;
