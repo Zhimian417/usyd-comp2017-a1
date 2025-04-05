@@ -67,22 +67,8 @@ bool tr_destroy(struct sound_seg* obj) {
     return true;
 }
 
-size_t tr_length(const struct sound_seg* track)
-{
-    if(!track)
-    {
-        return 0;
-    }
-
-    size_t total = 0;
-    struct node* current = track->head;
-    while(current)
-    {
-        total = total + current->length;
-        current = current->next;
-    }
-
-    return total;
+size_t tr_length(const struct sound_seg* track) {
+    return track ? track->length : 0;
 }
 
 
