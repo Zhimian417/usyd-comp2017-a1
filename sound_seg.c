@@ -202,140 +202,73 @@ void tr_write(struct sound_seg* track, int16_t buf[], size_t pos, size_t len) {
 
 
 // Delete a range of elements from the track
-bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len) {
-    if (!track || len == 0) return false;
+bool tr_delete_range(struct sound_seg *track, size_t start_pos, size_t length) {
+    if (track == NULL || length == 0) return false;
+    if (start_pos + length > tr_length(track)) return false;
 
-    size_t original_len = tr_length(track);
-    if (pos >= original_len || pos + len > original_len) return false;
-
+    struct node *current = track->head;
+    struct node *prev = NULL;
     size_t skipped = 0;
-    struct node* current = track->head;
 
-    struct node* delete_start_prev = NULL;
-    struct node* delete_end_next = NULL;
-
-    // ✅ 第一次遍历 —— 检查是否有 parent segment（有 child_count > 0）
-    while (current) {
+    while (current != NULL && skipped < start_pos + length) {
         size_t seg_start = skipped;
         size_t seg_end = skipped + current->length;
-        size_t del_start = pos;
-        size_t del_end = pos + len;
 
-        if (seg_end > del_start && seg_start < del_end) {
-            if (current->child_count > 0) {
-                return false;  // ❌ 不允许删除还在被引用的 segment
+        struct node *next = current->next;
+
+        if (seg_end <= start_pos || seg_start >= start_pos + length) {
+            // Segment is completely outside the delete range
+            prev = current;
+            current = next;
+            skipped += current ? current->length : 0;
+        } else {
+            // Segment is at least partially within delete range
+            size_t del_from = (start_pos > seg_start) ? start_pos - seg_start : 0;
+            size_t del_to = (seg_end > start_pos + length) ? start_pos + length - seg_start : current->length;
+
+            if (del_from == 0 && del_to == current->length) {
+                // Delete whole node
+                if (prev == NULL) {
+                    track->head = next;
+                } else {
+                    prev->next = next;
+                }
+
+                if (track->tail == current) {
+                    track->tail = prev;
+                }
+
+                struct node *temp = current;
+                skipped += current->length;
+                current = next;
+
+                if (temp->parent_node == NULL && temp->child_count == 0) {
+                    free(temp->samples);
+                }
+                free(temp);
+            } else {
+                // Partially delete, need to split
+                size_t new_len = current->length - (del_to - del_from);
+                int16_t *new_samples = malloc(sizeof(int16_t) * new_len);
+                if (!new_samples) return false;
+
+                memcpy(new_samples, current->samples, del_from * sizeof(int16_t));
+                memcpy(new_samples + del_from, current->samples + del_to, (current->length - del_to) * sizeof(int16_t));
+
+                if (current->parent_node == NULL && current->child_count == 0) {
+                    free(current->samples);
+                }
+
+                current->samples = new_samples;
+                current->length = new_len;
+
+                skipped += new_len;
+                prev = current;
+                current = next;
             }
         }
-
-        skipped += current->length;
-        current = current->next;
     }
 
-    // ✅ 第二次遍历 —— 真正执行删除
-    skipped = 0;
-    current = track->head;
-
-    while (current) {
-        struct node* next = current->next;
-        struct node* prev = current->prev;
-
-        size_t seg_start = skipped;
-        size_t seg_end = skipped + current->length;
-        size_t del_start = pos;
-        size_t del_end = pos + len;
-
-        if (seg_end <= del_start || seg_start >= del_end) {
-            skipped += current->length;
-            current = next;
-            continue;
-        }
-
-        // 完全保留左侧部分
-        if (del_start > seg_start) {
-            size_t keep_len = del_start - seg_start;
-
-            struct node* front = malloc(sizeof(struct node));
-            front->samples = malloc(sizeof(int16_t) * keep_len);
-            memcpy(front->samples, current->samples + current->start, sizeof(int16_t) * keep_len);
-
-            front->start = 0;
-            front->length = keep_len;
-            front->parent_node = NULL;
-            front->child_count = 0;
-            front->parent_track = track;
-
-            front->prev = prev;
-            front->next = NULL;
-
-            if (prev) prev->next = front;
-            else track->head = front;
-
-            delete_start_prev = front;
-            prev = front;
-        } else {
-            delete_start_prev = prev;
-        }
-
-        // 完全保留右侧部分
-        if (del_end < seg_end) {
-            size_t keep_len = seg_end - del_end;
-            size_t offset = del_end - seg_start;
-
-            struct node* tail = malloc(sizeof(struct node));
-            tail->samples = malloc(sizeof(int16_t) * keep_len);
-            memcpy(tail->samples,
-                   current->samples + current->start + offset,
-                   sizeof(int16_t) * keep_len);
-
-            tail->start = 0;
-            tail->length = keep_len;
-            tail->parent_node = NULL;
-            tail->child_count = 0;
-            tail->parent_track = track;
-
-            tail->prev = NULL;
-            tail->next = next;
-
-            if (next) next->prev = tail;
-            else track->tail = tail;
-
-            delete_end_next = tail;
-            next = tail;
-        } else {
-            delete_end_next = next;
-        }
-
-        // 删除当前段
-        if (prev && prev->next == current) prev->next = next;
-        if (next && next->prev == current) next->prev = prev;
-        if (track->head == current) track->head = next;
-        if (track->tail == current) track->tail = prev;
-
-        if (current->parent_node == NULL && current->child_count == 0) {
-            free(current->samples);
-        }
-        free(current);
-
-        skipped += current->length;
-        current = next;
-    }
-
-    // 链接删除后留下的前后段
-    if (delete_start_prev && delete_end_next) {
-        delete_start_prev->next = delete_end_next;
-        delete_end_next->prev = delete_start_prev;
-    } else if (!delete_start_prev && delete_end_next) {
-        track->head = delete_end_next;
-        delete_end_next->prev = NULL;
-    } else if (delete_start_prev && !delete_end_next) {
-        track->tail = delete_start_prev;
-        delete_start_prev->next = NULL;
-    } else {
-        track->head = NULL;
-        track->tail = NULL;
-    }
-
-    track->length = original_len - len;
     return true;
 }
 
