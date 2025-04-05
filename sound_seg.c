@@ -67,7 +67,7 @@ bool tr_destroy(struct sound_seg* obj) {
     return true;
 }
 
-size_t tr_length(struct sound_seg* track)
+size_t tr_length(const struct sound_seg* track)
 {
     if(!track)
     {
