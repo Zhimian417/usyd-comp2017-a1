@@ -83,8 +83,10 @@ size_t tr_length(const struct sound_seg* track)
     }
 
     return total;
-
 }
+
+
+
 
 void tr_read(struct sound_seg* track, int16_t* dest, size_t pos, size_t len)
 {
