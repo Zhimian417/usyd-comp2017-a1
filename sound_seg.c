@@ -367,15 +367,27 @@ void tr_write(struct sound_seg* track, int16_t buf[], size_t pos, size_t len) {
         size_t space = current->length - offset;
         size_t to_write = (len - written < space) ? (len - written) : space;
 
-        memcpy(current->samples + current->start + offset, buf + written, to_write * sizeof(int16_t));
+        int16_t* target = current->samples + current->start + offset;
+
+        // 写入当前段
+        memcpy(target, buf + written, to_write * sizeof(int16_t));
+
+        // ✅ 同步 parent 的样本（如果当前是 child）
+        if (current->parent_node) {
+            memcpy(
+                current->parent_node->samples + current->start,
+                buf + written,
+                to_write * sizeof(int16_t)
+            );
+        }
+
         written += to_write;
         current = current->next;
         offset = 0;
     }
 
-    // Step 3: 超出当前 track 的部分 → 创建新 node 附加在末尾
+    // Step 3: 写入超出部分，创建新 node
     if (written < len) {
-        // 找到 tail
         struct node* tail = track->tail;
 
         struct node* newnode = malloc(sizeof(struct node));
@@ -393,11 +405,12 @@ void tr_write(struct sound_seg* track, int16_t buf[], size_t pos, size_t len) {
             newnode->prev = tail;
             track->tail = newnode;
         } else {
-            // 空 track
             track->head = newnode;
             track->tail = newnode;
             newnode->prev = NULL;
         }
+
+        track->length += len - written;
     }
 }
 
