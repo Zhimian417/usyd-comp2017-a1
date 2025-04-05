@@ -67,10 +67,23 @@ bool tr_destroy(struct sound_seg* obj) {
     return true;
 }
 
-size_t tr_length(const struct sound_seg* track) {
-    return track ? track->length : 0;
-}
+size_t tr_length(const struct sound_seg* track)
+{
+    if(!track)
+    {
+        return 0;
+    }
 
+    size_t total = 0;
+    struct node* current = track->head;
+    while(current)
+    {
+        total = total + current->length;
+        current = current->next;
+    }
+
+    return total;
+}
 
 
 
@@ -203,19 +216,35 @@ bool tr_delete_range(struct sound_seg *track, size_t start_pos, size_t length) {
 
 
 // Returns a string containing <start>,<end> ad pairs in target
-char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
-    return NULL;
+char* tr_identify(struct sound_seg* target, struct sound_seg* ad) {
+    size_t target_len = tr_length(target);
+    size_t ad_len = tr_length(ad);
+    if (target_len == 0 || ad_len == 0 || ad_len > target_len) return strdup("");
+
+    int16_t* target_buf = malloc(sizeof(int16_t) * target_len);
+    int16_t* ad_buf = malloc(sizeof(int16_t) * ad_len);
+    tr_read(target, target_buf, 0, target_len);
+    tr_read(ad, ad_buf, 0, ad_len);
+
+    // 预估字符串最多长度：每个匹配占20字节，最多target_len个
+    char* result = malloc(20 * (target_len / ad_len + 1));
+    result[0] = '\0';  // 初始化为空字符串
+    size_t count = 0;
+
+    for (size_t i = 0; i <= target_len - ad_len; ++i) {
+        if (memcmp(&target_buf[i], ad_buf, sizeof(int16_t) * ad_len) == 0) {
+            char match[32];
+            snprintf(match, sizeof(match), "%s%zu,%zu", (count > 0 ? ";" : ""), i, i + ad_len);
+            strcat(result, match);
+            count++;
+        }
+    }
+
+    free(target_buf);
+    free(ad_buf);
+    return result;
 }
 
-
-/*
-struct sound_seg {
-    //TODO
-    int16_t* samples; // To store the sample of buffer segment copied by tr_write
-    size_t length; // Store how many samples has been stored by the track. Designed for tr_length
-    size_t capacity; // To determine whether or not the track needs to be reallocaed when calling tr_write
-};
-*/
 
 
 
