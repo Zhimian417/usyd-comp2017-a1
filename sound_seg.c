@@ -424,11 +424,8 @@ void tr_insert(const struct sound_seg* src_track,
     struct sound_seg* dest_track,
     size_t destpos, size_t srcpos, size_t len) {
 if (!src_track || !dest_track || len == 0) return;
-
-// 1. 安全检查 srcpos + len 是否越界
 if (srcpos + len > tr_length(src_track)) return;
 
-// 2. 创建 child node 链表用于插入
 struct node* insert_head = NULL;
 struct node* insert_tail = NULL;
 
@@ -436,27 +433,23 @@ size_t skipped = 0;
 struct node* current = src_track->head;
 size_t inserted = 0;
 
-// 遍历 src_track，定位 srcpos ~ srcpos+len 所在的段
+// Step 1: 遍历 source，构建 child node 链表
 while (current && inserted < len) {
-size_t seg_len = current->length;
 size_t seg_start = skipped;
-size_t seg_end = skipped + seg_len;
+size_t seg_end = skipped + current->length;
 
 if (srcpos < seg_end && srcpos + len > seg_start) {
- // 找到交叉范围
  size_t start_in_seg = (srcpos > seg_start) ? (srcpos - seg_start) : 0;
- size_t available = seg_len - start_in_seg;
+ size_t available = current->length - start_in_seg;
  size_t needed = len - inserted;
  size_t copy_len = (available < needed) ? available : needed;
 
- // ⚠️ 安全检查要求：不能引用 child、不能引用 parent 的一部分
- if (current->parent_node || current->child_count > 0) {
-     return; // ❌ 违反 REQ 5.1.1 - 5.1.5
- }
+ // ❗ 安全检查
+ if (current->parent_node || current->child_count > 0) return;
 
- // 创建 child node
+ // 构建 child node
  struct node* child = malloc(sizeof(struct node));
- child->samples = current->samples;  // 引用，不复制
+ child->samples = current->samples;
  child->start = current->start + start_in_seg;
  child->length = copy_len;
  child->parent_node = (struct node*)current;
@@ -465,13 +458,10 @@ if (srcpos < seg_end && srcpos + len > seg_start) {
  child->prev = NULL;
  child->next = NULL;
 
- // 更新 parent 的 child_count
  ((struct node*)current)->child_count++;
 
- // 加入链表
  if (!insert_head) {
-     insert_head = child;
-     insert_tail = child;
+     insert_head = insert_tail = child;
  } else {
      insert_tail->next = child;
      child->prev = insert_tail;
@@ -481,22 +471,21 @@ if (srcpos < seg_end && srcpos + len > seg_start) {
  inserted += copy_len;
 }
 
-skipped += seg_len;
+skipped += current->length;
 current = current->next;
 }
 
-if (!insert_head) return; // 如果没能构建插入段，直接退出
+if (!insert_head) return;
 
-// 3. 插入到 dest_track 的 destpos 位置
+// Step 2: 插入到 dest_track 的 destpos 位置
 skipped = 0;
 current = dest_track->head;
-
 while (current && skipped + current->length < destpos) {
 skipped += current->length;
 current = current->next;
 }
 
-// 插入点在某个段中间，需要拆分
+// Step 3: 插入点在段中，拆分为 left 和 right
 if (current && skipped < destpos) {
 size_t local_pos = destpos - skipped;
 
@@ -520,7 +509,7 @@ right->parent_node = NULL;
 right->child_count = 0;
 right->parent_track = dest_track;
 
-// 连接 left → insert_head → insert_tail → right
+// 连接链表：left → insert_head → ... → insert_tail → right
 left->next = insert_head;
 insert_head->prev = left;
 
@@ -535,8 +524,9 @@ right->next = current->next;
 if (right->next) right->next->prev = right;
 else dest_track->tail = right;
 
-// 释放 current
-if (current->parent_node == NULL && current->child_count == 0) {
+// ✅ 安全释放 current（提前判断 child_count）
+bool should_free_samples = (current->parent_node == NULL && current->child_count == 0);
+if (should_free_samples) {
  free(current->samples);
 }
 free(current);
@@ -553,7 +543,7 @@ else dest_track->tail = insert_tail;
 insert_tail->next = current;
 }
 
-// 更新长度
+// Step 4: 更新长度
 if (destpos > dest_track->length)
 dest_track->length = destpos + len;
 else
