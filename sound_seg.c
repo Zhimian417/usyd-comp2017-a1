@@ -652,37 +652,83 @@ char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
 */
 
 
-// Insert a portion of src_track into dest_track at position destpos
-void tr_insert(struct sound_seg* src_track,
+void tr_insert(const struct sound_seg* src_track,
     struct sound_seg* dest_track,
     size_t destpos, size_t srcpos, size_t len) {
 if (!src_track || !dest_track || len == 0) return;
 
-// 第一步：读取 src_track 中 srcpos 开始的 len 个样本
-int16_t* buffer = malloc(sizeof(int16_t) * len);
-tr_read(src_track, buffer, srcpos, len);
+// 1. 安全检查 srcpos + len 是否越界
+if (srcpos + len > tr_length(src_track)) return;
 
-// 第二步：创建新段，装载复制来的数据
-struct node* inserted = malloc(sizeof(struct node));
-inserted->samples = buffer;
-inserted->start = 0;
-inserted->length = len;
-inserted->parent_node = NULL;
-inserted->child_count = 0;
-inserted->parent_track = dest_track;
-inserted->prev = NULL;
-inserted->next = NULL;
+// 2. 创建 child node 链表用于插入
+struct node* insert_head = NULL;
+struct node* insert_tail = NULL;
 
-// 第三步：在 dest_track 中找到插入位置
 size_t skipped = 0;
-struct node* current = dest_track->head;
+struct node* current = src_track->head;
+size_t inserted = 0;
+
+// 遍历 src_track，定位 srcpos ~ srcpos+len 所在的段
+while (current && inserted < len) {
+size_t seg_len = current->length;
+size_t seg_start = skipped;
+size_t seg_end = skipped + seg_len;
+
+if (srcpos < seg_end && srcpos + len > seg_start) {
+ // 找到交叉范围
+ size_t start_in_seg = (srcpos > seg_start) ? (srcpos - seg_start) : 0;
+ size_t available = seg_len - start_in_seg;
+ size_t needed = len - inserted;
+ size_t copy_len = (available < needed) ? available : needed;
+
+ // ⚠️ 安全检查要求：不能引用 child、不能引用 parent 的一部分
+ if (current->parent_node || current->child_count > 0) {
+     return; // ❌ 违反 REQ 5.1.1 - 5.1.5
+ }
+
+ // 创建 child node
+ struct node* child = malloc(sizeof(struct node));
+ child->samples = current->samples;  // 引用，不复制
+ child->start = current->start + start_in_seg;
+ child->length = copy_len;
+ child->parent_node = (struct node*)current;
+ child->child_count = 0;
+ child->parent_track = dest_track;
+ child->prev = NULL;
+ child->next = NULL;
+
+ // 更新 parent 的 child_count
+ ((struct node*)current)->child_count++;
+
+ // 加入链表
+ if (!insert_head) {
+     insert_head = child;
+     insert_tail = child;
+ } else {
+     insert_tail->next = child;
+     child->prev = insert_tail;
+     insert_tail = child;
+ }
+
+ inserted += copy_len;
+}
+
+skipped += seg_len;
+current = current->next;
+}
+
+if (!insert_head) return; // 如果没能构建插入段，直接退出
+
+// 3. 插入到 dest_track 的 destpos 位置
+skipped = 0;
+current = dest_track->head;
 
 while (current && skipped + current->length < destpos) {
 skipped += current->length;
 current = current->next;
 }
 
-// 第四步：拆分 current（插入点在中间）
+// 插入点在某个段中间，需要拆分
 if (current && skipped < destpos) {
 size_t local_pos = destpos - skipped;
 
@@ -706,19 +752,18 @@ right->parent_node = NULL;
 right->child_count = 0;
 right->parent_track = dest_track;
 
-// 连接 left → inserted → right
-left->next = inserted;
-inserted->prev = left;
-inserted->next = right;
-right->prev = inserted;
+// 连接 left → insert_head → insert_tail → right
+left->next = insert_head;
+insert_head->prev = left;
 
-// 更新前后节点
+insert_tail->next = right;
+right->prev = insert_tail;
+
 left->prev = current->prev;
-right->next = current->next;
-
 if (left->prev) left->prev->next = left;
 else dest_track->head = left;
 
+right->next = current->next;
 if (right->next) right->next->prev = right;
 else dest_track->tail = right;
 
@@ -727,26 +772,22 @@ if (current->parent_node == NULL && current->child_count == 0) {
  free(current->samples);
 }
 free(current);
-}
-// 插入位置刚好在 current 前或尾部追加
-else {
+} else {
+// 插入在 current 前或尾部
 struct node* prev = current ? current->prev : dest_track->tail;
 
-inserted->prev = prev;
-inserted->next = current;
+if (prev) prev->next = insert_head;
+else dest_track->head = insert_head;
+insert_head->prev = prev;
 
-if (prev) prev->next = inserted;
-else dest_track->head = inserted;
-
-if (current) current->prev = inserted;
-else dest_track->tail = inserted;
+if (current) current->prev = insert_tail;
+else dest_track->tail = insert_tail;
+insert_tail->next = current;
 }
 
-// 更新 length
+// 更新长度
 if (destpos > dest_track->length)
 dest_track->length = destpos + len;
 else
 dest_track->length += len;
 }
-
-
