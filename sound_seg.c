@@ -145,7 +145,29 @@ void tr_read(struct sound_seg* track, int16_t* dest, size_t pos, size_t len)
 }
 
 void tr_write(struct sound_seg* seg, const int16_t* samples, size_t start, size_t len) {
-    if (!seg || !samples || len == 0 || start + len > seg->length) return;
+    if (!seg || !samples || len == 0) return;
+
+    // ✅ 如果是空轨道，允许直接写入
+    if (seg->head == NULL && seg->tail == NULL && start == 0) {
+        struct node* new_node = malloc(sizeof(struct node));
+        new_node->samples = malloc(sizeof(int16_t) * len);
+        memcpy(new_node->samples, samples, sizeof(int16_t) * len);
+        new_node->length = len;
+        new_node->start = 0;
+        new_node->parent_node = NULL;
+        new_node->child_count = 0;
+        new_node->parent_track = seg;
+        new_node->prev = NULL;
+        new_node->next = NULL;
+
+        seg->head = new_node;
+        seg->tail = new_node;
+        seg->length = len;
+        return;
+    }
+
+    // ❌ 其余情况再检查是否越界
+    if (start + len > seg->length) return;
 
     size_t skipped = 0;
     struct node* current = seg->head;
@@ -162,7 +184,7 @@ void tr_write(struct sound_seg* seg, const int16_t* samples, size_t start, size_
             size_t needed = len;
             size_t copy_len = (available < needed) ? available : needed;
 
-            // ✅ 解除共享（如果是 child）
+            // ✅ 如果当前是 child node，断开引用
             if (current->parent_node != NULL) {
                 int16_t* new_samples = malloc(sizeof(int16_t) * current->length);
                 memcpy(new_samples,
@@ -186,25 +208,6 @@ void tr_write(struct sound_seg* seg, const int16_t* samples, size_t start, size_
 
         skipped += seg_len;
         current = current->next;
-    }
-
-    // ✅ 若是直接写入空轨道（创建新 node），你也要记得更新 seg->length
-    if (seg->head == NULL && seg->tail == NULL) {
-        struct node* new_node = malloc(sizeof(struct node));
-        new_node->samples = malloc(sizeof(int16_t) * len);
-        memcpy(new_node->samples, samples, sizeof(int16_t) * len);
-        new_node->length = len;
-        new_node->start = 0;
-        new_node->parent_node = NULL;
-        new_node->child_count = 0;
-        new_node->parent_track = seg;
-        new_node->prev = NULL;
-        new_node->next = NULL;
-        seg->head = new_node;
-        seg->tail = new_node;
-
-        // ✅ 关键！更新总长度
-        seg->length += len;
     }
 }
 
