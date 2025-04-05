@@ -147,7 +147,9 @@ void tr_read(struct sound_seg* track, int16_t* dest, size_t pos, size_t len)
 void tr_write(struct sound_seg* seg, const int16_t* samples, size_t start, size_t len) {
     if (!seg || !samples || len == 0) return;
 
-    // ✅ 情况 1：空轨道，直接写入
+    size_t write_end = start + len;  // ✅ 保存原始写入结束位置，避免后续 start 被修改影响 length
+
+    // ✅ 情况 1：空轨道写入（初始化新段）
     if (seg->head == NULL && seg->tail == NULL && start == 0) {
         struct node* new_node = malloc(sizeof(struct node));
         new_node->samples = malloc(sizeof(int16_t) * len);
@@ -166,7 +168,7 @@ void tr_write(struct sound_seg* seg, const int16_t* samples, size_t start, size_
         return;
     }
 
-    // ✅ 情况 2：已有轨道，检查越界
+    // ✅ 情况 2：已有轨道，检查写入起点是否在范围外
     if (start > seg->length) return;
 
     size_t skipped = 0;
@@ -176,16 +178,16 @@ void tr_write(struct sound_seg* seg, const int16_t* samples, size_t start, size_
     while (current && written < len) {
         size_t seg_len = current->length;
         size_t seg_start = skipped;
-        size_t seg_end = skipped + seg_len;
+        size_t seg_end = seg_start + seg_len;
 
-        if (start < seg_end && start + len > seg_start) {
-            // 找到交叉部分
+        if (start < seg_end && write_end > seg_start) {
+            // ✅ 找到交叉部分
             size_t start_in_seg = (start > seg_start) ? (start - seg_start) : 0;
             size_t available = seg_len - start_in_seg;
-            size_t remaining = len - written;
-            size_t copy_len = (available < remaining) ? available : remaining;
+            size_t needed = len - written;
+            size_t copy_len = (available < needed) ? available : needed;
 
-            // ✅ 如果是 child，解除共享
+            // ✅ 如果当前是 child，解除引用（复制 parent 数据）
             if (current->parent_node != NULL) {
                 int16_t* new_samples = malloc(sizeof(int16_t) * current->length);
                 memcpy(new_samples,
@@ -197,24 +199,25 @@ void tr_write(struct sound_seg* seg, const int16_t* samples, size_t start, size_
                 current->parent_node = NULL;
             }
 
-            // 写入样本
+            // ✅ 写入样本数据
             memcpy(current->samples + current->start + start_in_seg,
                    samples + written,
                    sizeof(int16_t) * copy_len);
 
             written += copy_len;
+            start += copy_len;  // 注意：这只是用来推进遍历，与 write_end 无关
         }
 
         skipped += seg_len;
         current = current->next;
     }
 
-    // ✅ 情况 3：写入覆盖到末尾或越界，更新轨道总长度
-    size_t new_end = start + len;
-    if (new_end > seg->length) {
-        seg->length = new_end;
+    // ✅ 最后统一判断：是否跨越原长度
+    if (write_end > seg->length) {
+        seg->length = write_end;
     }
 }
+
 
 
 
