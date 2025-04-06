@@ -27,9 +27,10 @@ void wav_load(const char* fname, int16_t* dest)
     fseek(wav_file, 44, SEEK_SET); // Skip the header of the wave file
 
     // Read and write each sample into the dest buffer
-    size_t index = 0;
-    while (fread(&dest[index], sizeof(int16_t), 1, wav_file) == 1) {
-        index = index + 1;
+    int16_t* ptr = dest; // Get the pointer pointing to the first sample
+    while (fread(ptr, sizeof(int16_t), 1, wav_file) == 1) 
+    {
+        ptr = ptr + 1;
     }
 
     fclose(wav_file); // Close the file 
