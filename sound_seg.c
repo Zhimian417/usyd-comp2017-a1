@@ -9,28 +9,30 @@
 
 struct sound_seg {
     //TODO
-    int16_t* samples; // To store the sample of buffer segment copied by tr_write
-    size_t length; // Store how many samples has been stored by the track. Designed for tr_length
-    size_t capacity; // To determine whether or not the track needs to be reallocaed when calling tr_write
+    int16_t* samples; // Store the sample
+    size_t length; // Indicate the how many samples in the sound_seg
+    size_t capacity; // Indecate the capacity of the track, used for allocate memory
 };
 
 // Load a WAV file into buffer
-void wav_load(const char* fname, int16_t* dest){
-    FILE* file = fopen(fname, "rb");
-    if (!file)
+void wav_load(const char* fname, int16_t* dest)
+{
+    FILE* wav_file = fopen(fname, "rb");
+
+    if (!wav_file) // Check that the file exists
     {
         return;
     }
 
-    fseek(file, 44, SEEK_SET); // 跳过 WAV 文件的 header
+    fseek(wav_file, 44, SEEK_SET); // Skip the header of the wave file
 
-    // 每次读取一个 sample（int16_t），一直读到文件末尾
+    // Read and write each sample into the dest buffer
     size_t index = 0;
-    while (fread(&dest[index], sizeof(int16_t), 1, file) == 1) {
-        index++;
+    while (fread(&dest[index], sizeof(int16_t), 1, wav_file) == 1) {
+        index = index + 1;
     }
 
-    fclose(file);
+    fclose(wav_file); // Close the file 
 }
 
 // Create/write a WAV file from buffer
