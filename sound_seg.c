@@ -37,42 +37,77 @@ void wav_load(const char* fname, int16_t* dest)
 }
 
 // Create/write a WAV file from buffer
-void wav_save(const char* fname, int16_t* src, size_t len){
+
+void wav_save(const char* fname, int16_t* src, size_t len) {
+
+
     FILE* file = fopen(fname, "wb");
 
-    uint8_t header[44] = {0};
-    memcpy(&header[0], "RIFF", 4);
-    uint32_t chunk_size = 36 + len * sizeof(int16_t);
-    memcpy(&header[4], &chunk_size, 4);
+    char header[44];
+    for (int i = 0; i < 44; i++) 
+    {
+        header[i] = 0;
+    }
+
+    memcpy(&header[0], "RIFF", 4); // ChunkID 4
+
+    // === ChunkSize (4 bytes) ===
+    uint32_t ChunkSize = 36 + len * sizeof(int16_t);
+    memcpy(&header[4], &ChunkSize, 4);
+
+    // === Format (4 bytes) ===
     memcpy(&header[8], "WAVE", 4);
 
+    // === Subchunk1ID (4 bytes) ===
     memcpy(&header[12], "fmt ", 4);
-    uint32_t subchunk1_size = 16;
-    uint16_t audio_format = 1;
-    uint16_t num_channels = 1;
-    uint32_t sample_rate = 8000;
-    uint16_t bits_per_sample = 16;
-    uint16_t block_align = num_channels * bits_per_sample / 8;
-    uint32_t byte_rate = sample_rate * block_align;
 
-    memcpy(&header[16], &subchunk1_size, 4);
-    memcpy(&header[20], &audio_format, 2);
-    memcpy(&header[22], &num_channels, 2);
-    memcpy(&header[24], &sample_rate, 4);
-    memcpy(&header[28], &byte_rate, 4);
-    memcpy(&header[32], &block_align, 2);
-    memcpy(&header[34], &bits_per_sample, 2);
+    // === Subchunk1Size (4 bytes) ===
+    uint32_t Subchunk1Size = 16;
+    memcpy(&header[16], &Subchunk1Size, 4);
 
+    // === AudioFormat (2 bytes) ===
+    uint16_t AudioFormat = 1;
+    memcpy(&header[20], &AudioFormat, 2);
+
+    // === NumChannels (2 bytes) ===
+    uint16_t NumChannels = 1;
+    memcpy(&header[22], &NumChannels, 2);
+
+    // === SampleRate (4 bytes) ===
+    uint32_t SampleRate = 8000;
+    memcpy(&header[24], &SampleRate, 4);
+
+    // === ByteRate (4 bytes) ===
+    uint16_t BitsPerSample = 16;
+    uint16_t BlockAlign = NumChannels * BitsPerSample / 8;
+    uint32_t ByteRate = SampleRate * BlockAlign;
+    memcpy(&header[28], &ByteRate, 4);
+
+    // === BlockAlign (2 bytes) ===
+    memcpy(&header[32], &BlockAlign, 2);
+
+    // === BitsPerSample (2 bytes) ===
+    memcpy(&header[34], &BitsPerSample, 2);
+
+    // === Subchunk2ID (4 bytes) ===
     memcpy(&header[36], "data", 4);
-    uint32_t subchunk2_size = len * sizeof(int16_t);
-    memcpy(&header[40], &subchunk2_size, 4);
 
+    // === Subchunk2Size (4 bytes) ===
+    uint32_t Subchunk2Size = len * sizeof(int16_t);
+    memcpy(&header[40], &Subchunk2Size, 4);
+
+    // Write header and data
     fwrite(header, sizeof(uint8_t), 44, file);
     fwrite(src, sizeof(int16_t), len, file);
+
     fclose(file);
-
-
 }
+
+
+
+
+
+
 
 // Initialize a new sound_seg object
 struct sound_seg* tr_init() {
