@@ -43,7 +43,7 @@ void wav_save(const char* fname, int16_t* src, size_t len) {
 
     FILE* file = fopen(fname, "wb");
 
-    char header[44];
+    char header[44]; // Initialise a char array to store the header
     
     memcpy(&header[0], "RIFF", 4); // ChunkID 4
 
@@ -58,25 +58,25 @@ void wav_save(const char* fname, int16_t* src, size_t len) {
     memcpy(&header[12], "fmt ", 4);
 
     // === Subchunk1Size (4 bytes) ===
-    uint32_t Subchunk1Size = 16;
+    int Subchunk1Size = 16;
     memcpy(&header[16], &Subchunk1Size, 4);
 
     // === AudioFormat (2 bytes) ===
-    uint16_t AudioFormat = 1;
+    int AudioFormat = 1;
     memcpy(&header[20], &AudioFormat, 2);
 
     // === NumChannels (2 bytes) ===
-    uint16_t NumChannels = 1;
+    int NumChannels = 1;
     memcpy(&header[22], &NumChannels, 2);
 
     // === SampleRate (4 bytes) ===
-    uint32_t SampleRate = 8000;
+    int SampleRate = 8000;
     memcpy(&header[24], &SampleRate, 4);
 
     // === ByteRate (4 bytes) ===
-    uint16_t BitsPerSample = 16;
-    uint16_t BlockAlign = NumChannels * BitsPerSample / 8;
-    uint32_t ByteRate = SampleRate * BlockAlign;
+    int BitsPerSample = 16;
+    int BlockAlign = NumChannels * BitsPerSample / 8;
+    int ByteRate = SampleRate * BlockAlign;
     memcpy(&header[28], &ByteRate, 4);
 
     // === BlockAlign (2 bytes) ===
@@ -89,7 +89,7 @@ void wav_save(const char* fname, int16_t* src, size_t len) {
     memcpy(&header[36], "data", 4);
 
     // === Subchunk2Size (4 bytes) ===
-    uint32_t Subchunk2Size = len * sizeof(int16_t);
+    int Subchunk2Size = len * sizeof(int16_t);
     memcpy(&header[40], &Subchunk2Size, 4);
 
     // Write header and data
