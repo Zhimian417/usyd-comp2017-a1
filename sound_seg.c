@@ -44,11 +44,7 @@ void wav_save(const char* fname, int16_t* src, size_t len) {
     FILE* file = fopen(fname, "wb");
 
     char header[44];
-    for (int i = 0; i < 44; i++) 
-    {
-        header[i] = 0;
-    }
-
+    
     memcpy(&header[0], "RIFF", 4); // ChunkID 4
 
     // === ChunkSize (4 bytes) ===
