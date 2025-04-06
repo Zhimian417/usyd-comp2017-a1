@@ -216,50 +216,50 @@ char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
 
     int64_t self_corr = correlation(ad->samples, ad->samples, ad_len); // Get the self corelation of the ad, for comparison
 
-    /*
-    if (self_corr == 0) 
-    {
-        char* empty = malloc(1);
-        empty[0] = '\0';
-        return empty;
-    }
-    */
-
     size_t i = 0;
+    char* result = malloc(1); // Allocate some memory for returned char array
+    result[0] = '\0'; // Indicate that is is a string
+    size_t result_len = 0; // Track the length of the returned string
+    size_t result_cap = 1; 
 
-    char* result = malloc(1);
-    result[0] = '\0';
-    size_t result_len = 0;
-    size_t result_cap = 1;
-
-    while (i <= target->length - ad_len) {
-        int16_t* piece = malloc(sizeof(int16_t) * ad_len);
+    while (i <= target->length - ad_len) 
+    {
+        int16_t* piece = malloc(sizeof(int16_t) * ad_len); // Allocate memory for a piece of tested track
         memcpy(piece, target->samples + i, sizeof(int16_t) * ad_len);
 
-        int64_t cross_corr = correlation(ad->samples, piece, ad_len);
+        int64_t cross_corr = correlation(ad->samples, piece, ad_len); // Calculate the cross-corr
 
-        free(piece);
+        free(piece); // After calculating correlation, freeing the piece of track to prevent overload
 
+        // Check similarity
         double similarity = (double)cross_corr / self_corr;
-        if (fabs(similarity) >= 0.95) {
+
+        if (fabs(similarity) >= 0.95) // The situation where the piece is ad
+        {
             char string_1[32];
             int line_len = snprintf(string_1, sizeof(string_1), "%zu,%zu\n", i, i + ad_len - 1);
-
-            if (result_len + line_len + 1 > result_cap) {
-                result = realloc(result, result_len + line_len + 2); 
-                result_cap = result_len + line_len + 2;
+            
+            // Check whether or not the memory for returned string is enough
+            if (result_len + line_len + 1 > result_cap) 
+            {
+                result = realloc(result, result_len + line_len + 1); 
+                result_cap = result_len + line_len + 1;
             }
 
-            strcpy(result + result_len, string_1);
-            result_len += line_len;
+            strcpy(result + result_len, string_1); 
+            result_len = result_len + line_len;
 
-            i += ad_len;
-        } else {
-            i += 1;
+            i = i + ad_len; // Skip the ad to save time
+        } 
+        else 
+        {
+            i = i + 1;
         }
     }
 
-    if (result_len > 0 && result[result_len - 1] == '\n') {
+    // Avoid redundant \n
+    if (result_len > 0 && result[result_len - 1] == '\n') 
+    {
         result[result_len - 1] = '\0';
     }
 
