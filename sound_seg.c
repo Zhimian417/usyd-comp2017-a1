@@ -7,7 +7,8 @@
 #include <math.h> 
 
 
-struct sound_seg {
+struct sound_seg 
+{
     //TODO
     int16_t* samples; // Store the sample
     size_t length; // Indicate the how many samples in the sound_seg
@@ -38,7 +39,8 @@ void wav_load(const char* fname, int16_t* dest)
 
 // Create/write a WAV file from buffer
 
-void wav_save(const char* fname, int16_t* src, size_t len) {
+void wav_save(const char* fname, int16_t* src, size_t len) 
+{
 
 
     FILE* file = fopen(fname, "wb");
@@ -87,15 +89,12 @@ void wav_save(const char* fname, int16_t* src, size_t len) {
 
 
 
-
-
-
-
 // Initialize a new sound_seg object
-struct sound_seg* tr_init() {
+struct sound_seg* tr_init() 
+{
     struct sound_seg* track = calloc(1,sizeof(struct sound_seg)); // Allocatt memory for sound_seg struct and initilize all fields to 0. Return a pointer to the sound_sed struct in the heap.
 
-    if (!track) // Avoid return a null pointer
+    if (!track) // Avoid calloc fail
     {
         return NULL;
     }
@@ -104,11 +103,14 @@ struct sound_seg* tr_init() {
 }
 
 // Destroy a sound_seg object and free all allocated memory
-bool tr_destroy(struct sound_seg* obj) {
+bool tr_destroy(struct sound_seg* obj) 
+{
+
     if (!obj) // When track is NULL, nothing to free. Return false to tell user.
     {
         return false;
     }
+
     free(obj -> samples); // Free the memory of the samples in the heap.
 
     free(obj); // Free all things associated with the track
@@ -117,16 +119,21 @@ bool tr_destroy(struct sound_seg* obj) {
 }
 
 // Return the length of the segment
-size_t tr_length(struct sound_seg* seg) {
+size_t tr_length(struct sound_seg* seg)
+{
+
+
     return seg -> length;
 }
 
 // Read len elements from position pos into dest
 void tr_read(struct sound_seg* track, int16_t* dest, size_t pos, size_t len) {
+
     if (!track || !dest)
     {
         return;
     }
+
     memcpy(dest,track -> samples + pos,len * sizeof(int16_t));
     
     return;
@@ -163,7 +170,8 @@ void tr_write(struct sound_seg* track, int16_t* src, size_t pos, size_t len) {
 }
 
 // Delete a range of elements from the track
-bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len) {
+bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len) 
+{
 
     // If the track is NULL, delete operation fails.
     if (!track) 
@@ -178,34 +186,44 @@ bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len) {
     }
 
     // Copy the rest number of the samples to the part before deletion.
-    memmove(track->samples + pos,
-            track->samples + pos + len,
-            (track->length - (pos + len)) * sizeof(int16_t));
+    memmove(track->samples + pos,track->samples + pos + len,(track->length - (pos + len)) * sizeof(int16_t));
 
+    // improve the length of the track
     track->length = track->length - len;
 
     return true;
 }
 
 
-int64_t correlation(const int16_t* ad, const int16_t* piece, size_t len) {
+// A helper function to calculate the self-correlation and cross correlation
+int64_t correlation(const int16_t* ad, const int16_t* piece, size_t len) 
+{
+
     int64_t sum = 0;
-    for (size_t i = 0; i < len; i++) {
+
+    for (size_t i = 0; i < len; i++) 
+    {
         sum += (int64_t)ad[i] * (int64_t)piece[i];
     }
+
     return sum;
 }
 
 // Returns a string containing <start>,<end> ad pairs in target
 char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
-    size_t ad_len = ad->length;
 
-    int64_t self_corr = correlation(ad->samples, ad->samples, ad_len);
-    if (self_corr == 0) {
+    size_t ad_len = ad->length; // Get the length of the ad
+
+    int64_t self_corr = correlation(ad->samples, ad->samples, ad_len); // Get the self corelation of the ad, for comparison
+
+    /*
+    if (self_corr == 0) 
+    {
         char* empty = malloc(1);
         empty[0] = '\0';
         return empty;
     }
+    */
 
     size_t i = 0;
 
@@ -228,7 +246,7 @@ char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
             int line_len = snprintf(string_1, sizeof(string_1), "%zu,%zu\n", i, i + ad_len - 1);
 
             if (result_len + line_len + 1 > result_cap) {
-                result = realloc(result, result_len + line_len + 2); // ✅ 多 1 字节防越界
+                result = realloc(result, result_len + line_len + 2); 
                 result_cap = result_len + line_len + 2;
             }
 
@@ -241,7 +259,6 @@ char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
         }
     }
 
-    // ✅ 移除末尾多余换行符（最后的 '\n'）
     if (result_len > 0 && result[result_len - 1] == '\n') {
         result[result_len - 1] = '\0';
     }
