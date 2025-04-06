@@ -15,24 +15,20 @@ struct sound_seg {
 };
 
 // Load a WAV file into buffer
-void wav_load_all(const char* fname, int16_t* dest) {
+void wav_load(const char* fname, int16_t* dest){
     FILE* file = fopen(fname, "rb");
-    if (!file) {
+    if (!file)
+    {
         return;
     }
 
-    // 获取文件大小
-    fseek(file, 0, SEEK_END);
-    long file_size = ftell(file);
+    fseek(file, 44, SEEK_SET); // 跳过 WAV 文件的 header
 
-    // 计算数据大小并跳过 header
-    fseek(file, 44, SEEK_SET);
-    long data_size = file_size - 44;
-
-    size_t num_samples = data_size / sizeof(int16_t);
-
-    // 一次性读取所有 samples
-    fread(dest, sizeof(int16_t), num_samples, file);
+    // 每次读取一个 sample（int16_t），一直读到文件末尾
+    size_t index = 0;
+    while (fread(&dest[index], sizeof(int16_t), 1, file) == 1) {
+        index++;
+    }
 
     fclose(file);
 }
