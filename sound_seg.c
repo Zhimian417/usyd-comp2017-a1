@@ -5,6 +5,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h> 
+#include "wav_load_save.h"
 
 
 struct sound_seg 
@@ -15,6 +16,7 @@ struct sound_seg
     size_t capacity; // Indecate the capacity of the track, used for allocate memory
 };
 
+/*
 // Load a WAV file into buffer
 void wav_load(const char* fname, int16_t* dest)
 {
@@ -86,6 +88,7 @@ void wav_save(const char* fname, int16_t* src, size_t len)
 
     fclose(file);
 }
+*/
 
 
 
