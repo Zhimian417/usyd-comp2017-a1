@@ -4,8 +4,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <stdio.h>
-
-#include "sound_seg.h"
+#include "track.h"
 
 
 // Initialize a new sound_seg object

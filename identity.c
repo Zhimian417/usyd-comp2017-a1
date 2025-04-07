@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <math.h> 
 #include "basic_operation.h"
-#include "sound_seg.h"       
+#include "track.h"       
 
 
 

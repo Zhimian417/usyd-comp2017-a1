@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include "track.h"
 
 // 引用 struct sound_seg，如果你已经在其他头文件中定义，也可以 include sound_seg.h
 struct sound_seg;
