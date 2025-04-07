@@ -3,6 +3,7 @@
 #include <string.h>
 #include "wav_load_save.h"  // 记得引入声明头文件
 
+
 void wav_load(const char* fname, int16_t* dest)
 {
     FILE* wav_file = fopen(fname, "rb");

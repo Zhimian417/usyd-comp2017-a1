@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <math.h> 
 #include "wav_load_save.h"
+#include "identify.h"
 
 
 struct sound_seg 
@@ -199,6 +200,7 @@ bool tr_delete_range(struct sound_seg* track, size_t pos, size_t len)
     return true;
 }
 
+/*
 
 // A helper function to calculate the self-correlation and cross correlation
 int64_t correlation(const int16_t* ad, const int16_t* piece, size_t len) 
@@ -270,6 +272,8 @@ char* tr_identify(struct sound_seg* target, struct sound_seg* ad){
 
     return result;
 }
+
+*/
 
 
 // Insert a portion of src_track into dest_track at position destpos
