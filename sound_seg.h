@@ -9,7 +9,9 @@
 struct sound_seg {
     int16_t* samples;     
     size_t length;        
-    size_t capacity;      
+    size_t capacity;  
+    
+    
 };
 
 // Declare the function
