@@ -7,4 +7,4 @@
 void wav_load(const char* fname, int16_t* dest);
 void wav_save(const char* fname, int16_t* src, size_t len);
 
-#endif
+#endif // WAV_LOAD_SAVE_H
