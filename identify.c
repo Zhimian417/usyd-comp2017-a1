@@ -11,7 +11,7 @@ int64_t correlation(const int16_t* ad, const int16_t* piece, size_t len)
 {
 
     int64_t sum = 0;
-
+    
     for (size_t i = 0; i < len; i++) 
     {
         sum += (int64_t)ad[i] * (int64_t)piece[i];

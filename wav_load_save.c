@@ -1,18 +1,24 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "wav_load_save.h"  // 记得引入声明头文件
+#include "wav_load_save.h"  
 
 
 void wav_load(const char* fname, int16_t* dest)
 {
     FILE* wav_file = fopen(fname, "rb");
-    if (!wav_file) return;
 
-    fseek(wav_file, 44, SEEK_SET);
-    int16_t* ptr = dest;
+    if (!wav_file) // Check whether or not the fopen() fail
+    {
+        return;
+    }
+
+    fseek(wav_file, 44, SEEK_SET); // Skip the header of the file
+
+    int16_t* ptr = dest; // Declare a pointer pointing to destination buffer
+
     while (fread(ptr, sizeof(int16_t), 1, wav_file) == 1) {
-        ptr++;
+        ptr = ptr + 1; //load the sample one by one.
     }
 
     fclose(wav_file);
@@ -21,7 +27,8 @@ void wav_load(const char* fname, int16_t* dest)
 void wav_save(const char* fname, int16_t* src, size_t len)
 {
     FILE* file = fopen(fname, "wb");
-    char header[44];
+
+    char header[44]; // Declare a char array for header of wav file
 
     memcpy(&header[0], "RIFF", 4);
     uint32_t ChunkSize = 36 + len * sizeof(int16_t);

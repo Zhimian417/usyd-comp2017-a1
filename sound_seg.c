@@ -18,9 +18,6 @@ struct sound_seg
 };
 
 
-
-
-
 // Initialize a new sound_seg object
 struct sound_seg* tr_init() 
 {
@@ -53,8 +50,6 @@ bool tr_destroy(struct sound_seg* obj)
 // Return the length of the segment
 size_t tr_length(struct sound_seg* seg)
 {
-
-
     return seg -> length;
 }
 
